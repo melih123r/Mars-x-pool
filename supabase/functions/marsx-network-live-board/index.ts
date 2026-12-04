@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
     const mobile = integer(stats?.mobile, stats?.byIpType?.mobile);
     const residential = integer(stats?.residential, stats?.byIpType?.residential);
     const datacenter = integer(stats?.datacenter, stats?.byIpType?.datacenter);
-    if ([total, online, mobile, residential, datacenter].some((v) => v === null) || online! > total!) {
+    if ([total, online].some((v) => v === null) || online! > total!) {
       // Inspect only aggregate schema field names, never values or identifiers.
       const fields = Object.keys(stats ?? {}).filter(key => /^[A-Za-z]{2,36}$/.test(key)).slice(0, 20);
       console.warn("public_board_schema", fields.join(","));

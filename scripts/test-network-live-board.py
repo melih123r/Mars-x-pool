@@ -40,7 +40,7 @@ elif code == 200:
     assert body["sdk_credentials_issued"] is False, body
     stats = body["metrics"]
     assert set(stats) == {"total", "online", "mobile", "residential", "datacenter"}, stats
-    assert all(type(stats[k]) is int and stats[k] >= 0 for k in stats), stats
+    assert all(stats[k] is None or (type(stats[k]) is int and stats[k] >= 0) for k in stats), stats
     assert stats["online"] <= stats["total"], stats
     assert body["sampled_at"].endswith("Z"), body
     print("PASS: REAL GLOBAL peer data returned by Proxies.sx, not account numbers:", stats)
