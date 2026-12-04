@@ -20,14 +20,13 @@ def fetch(method="GET", data=None):
 
 code, body = fetch()
 if code == 503:
-    assert body["status"] == "not_configured", body
-    assert body["error"] == "provider_authentication_required", body
+    assert (body["status"], body["error"]) in {("not_configured","provider_authentication_required"), ("unavailable","provider_rate_limited")}, body
     assert "metrics" not in body, body
     print("PASS: Vendor API requires farmer credentials; no fabricated live counts.")
 elif code == 502:
     assert body["status"] == "unavailable", body
     assert body["error"] in {
-        "provider_unavailable", "provider_unavailable_or_invalid_response"
+        "provider_unavailable", "provider_unavailable_or_invalid_response", "unexpected_provider_shape"
     }, body
     assert "metrics" not in body, body
     print("PASS: Vendor global summary is unavailable/incomplete; no fabricated live counts.")

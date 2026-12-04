@@ -60,7 +60,7 @@ def set_locale(code):
 def shot(name):
     with (OUT/(name+'.png')).open('wb') as f:sp.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
 API=int(adb('shell','getprop','ro.build.version.sdk').strip())
-report={'device':f'Android emulator API {API}','physical_device':False,'source_app_version':19,'checks':{}}
+report={'device':f'Android emulator API {API}','physical_device':False,'source_app_version':20,'checks':{}}
 try:
     assert API in (26,33)
     adb('shell','wm','size','1080x1920');adb('shell','wm','density','420')
@@ -90,7 +90,7 @@ try:
     visible=ui()
     assert not any(n.get('class','').endswith('EditText') for n in visible.iter('node')), 'Unexpected SDK key input'
     assert all('0.9.0-beta' not in item for item in textset(visible))
-    report['checks']['SDK-keyless Network v19 page, no legacy beta']='PASS'
+    report['checks']['SDK-keyless Network v20 page, no legacy beta']='PASS'
     prefs_xml=adb('shell','run-as',PKG,'cat','shared_prefs/network_consent_v1.xml')
     assert 'name="psx_read_notice_v1" value="true"' in prefs_xml, prefs_xml
     if private_phone:

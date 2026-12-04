@@ -38,8 +38,8 @@ android {
         buildConfigField "boolean", "PRIVATE_PHONE", "false"
         minSdk 26
         targetSdk 36
-        versionCode 19
-        versionName "0.9.4-network-pilot"
+        versionCode 20
+        versionName "0.9.5-network-pilot"
         buildConfigField "String", "QONVERSION_PROJECT_KEY", "\"${escapedQonversionProjectKey}\""
         buildConfigField "String", "QONVERSION_PRODUCT_PRO", "\"pro_monthly\""
         buildConfigField "String", "QONVERSION_PRODUCT_FARM", "\"farm_monthly\""

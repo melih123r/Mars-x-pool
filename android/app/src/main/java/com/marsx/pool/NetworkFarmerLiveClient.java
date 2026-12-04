@@ -16,6 +16,9 @@ public final class NetworkFarmerLiveClient {
         "https://gcqcxiqhuzfudlfosqlp.supabase.co/functions/v1/marsx-farmer-live";
     private NetworkFarmerLiveClient() {}
 
+    static final class SessionExpired extends IOException {}
+    static final class AccessDenied extends IOException {}
+
     public static final class Result {
         public final int total, online, verified, listed, mobile, residential, datacenter;
         public final Double trafficGb, providerEarnings;
@@ -93,7 +96,7 @@ public final class NetworkFarmerLiveClient {
         HttpURLConnection connection=(HttpURLConnection)new URL(ENDPOINT).openConnection();
         connection.setRequestMethod("GET");
         connection.setConnectTimeout(8500);
-        connection.setReadTimeout(12000);
+        connection.setReadTimeout(30000);
         connection.setUseCaches(false);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept","application/json");
@@ -101,8 +104,9 @@ public final class NetworkFarmerLiveClient {
         connection.setRequestProperty("X-Install-Id",installId);
         try {
             int code=connection.getResponseCode();
-            if(code!=200) throw new IOException(code==401 || code==403
-                ? "Farmer account authorization rejected" : "Farmer data unavailable");
+            if(code==401) throw new SessionExpired();
+            if(code==403) throw new AccessDenied();
+            if(code!=200) throw new IOException("Farmer data unavailable");
             StringBuilder body=new StringBuilder();
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(
                 connection.getInputStream(), StandardCharsets.UTF_8))) {

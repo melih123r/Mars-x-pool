@@ -27,6 +27,10 @@ Deno.serve(async (request: Request) => {
       redirect: "error",
       signal: AbortSignal.timeout(7000),
     });
+    if (upstream.status === 401 || upstream.status === 403) {
+      return reply({ status: "not_configured", error: "provider_authentication_required" }, 503);
+    }
+    if (upstream.status === 429) return reply({ status: "unavailable", error: "provider_rate_limited" }, 503);
     if (!upstream.ok) return reply({ status: "unavailable", error: "provider_unavailable" }, 502);
     const raw = await upstream.text();
     if (raw.length > 200_000) throw new Error("response_too_large");
@@ -38,7 +42,10 @@ Deno.serve(async (request: Request) => {
     const residential = integer(stats?.residential, stats?.byIpType?.residential);
     const datacenter = integer(stats?.datacenter, stats?.byIpType?.datacenter);
     if ([total, online, mobile, residential, datacenter].some((v) => v === null) || online! > total!) {
-      throw new Error("unexpected_provider_shape");
+      // Inspect only aggregate schema field names, never values or identifiers.
+      const fields = Object.keys(stats ?? {}).filter(key => /^[A-Za-z]{2,36}$/.test(key)).slice(0, 20);
+      console.warn("public_board_schema", fields.join(","));
+      return reply({ status: "unavailable", error: "unexpected_provider_shape" }, 502);
     }
     const result = {
       schema_version: 1,
