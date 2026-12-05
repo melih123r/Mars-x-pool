@@ -42,9 +42,12 @@ async function authorize(request: Request) {
       method: "GET",
       headers: { authorization: bearer, "x-install-id": installId },
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(15000),
     });
-    if (!authenticated.ok) return { error: 401 };
+    if (!authenticated.ok) {
+      if (authenticated.status === 401 || authenticated.status === 403) return { error: authenticated.status };
+      return { error: 503, reason: "authentication_service_unavailable" };
+    }
     const identity = await authenticated.json();
     const id = typeof identity?.user?.user_id === "string"
       ? identity.user.user_id : "";
@@ -55,7 +58,7 @@ async function authorize(request: Request) {
       (operatorEmail && email !== operatorEmail)) return { error: 403 };
     return { providerKey, installId };
   } catch (_) {
-    return { error: 401 };
+    return { error: 503, reason: "authentication_service_unavailable" };
   }
 }
 
@@ -68,7 +71,7 @@ Deno.serve(async (request: Request) => {
   const auth = await authorize(request);
   if ("error" in auth) {
     const error = auth.error === 403 ? "forbidden" :
-      auth.error === 503 ? "operator_not_configured" : "unauthorized";
+      auth.error === 503 ? (auth.reason ?? "operator_not_configured") : "unauthorized";
     return reply({ status: "error", error }, auth.error);
   }
 

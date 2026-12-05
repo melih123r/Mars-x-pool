@@ -16,6 +16,27 @@ public final class NetworkFarmerLiveClient {
         "https://gcqcxiqhuzfudlfosqlp.supabase.co/functions/v1/marsx-farmer-live";
     private NetworkFarmerLiveClient() {}
 
+    static final class SessionExpired extends IOException {}
+    static final class AccessDenied extends IOException {}
+    static final class Unavailable extends IOException {
+        final String code;
+        Unavailable(String code) { super(code); this.code=code; }
+    }
+
+    static String errorCode(int status, String body) {
+        try {
+            String error=new JSONObject(body).optString("error");
+            switch(error) {
+                case "operator_not_configured": return "FARMER-SERVER-CONFIG";
+                case "authentication_service_unavailable": return "FARMER-AUTH-SERVICE";
+                case "provider_authentication_failed": return "FARMER-PROVIDER-AUTH";
+                case "provider_unavailable": return "FARMER-PROVIDER-UNAVAILABLE";
+                default: break;
+            }
+        } catch(JSONException ignored) { /* Only known error codes may reach the UI. */ }
+        return "FARMER-HTTP-"+status;
+    }
+
     public static final class Result {
         public final int total, online, verified, listed, mobile, residential, datacenter;
         public final Double trafficGb, providerEarnings;
@@ -93,7 +114,7 @@ public final class NetworkFarmerLiveClient {
         HttpURLConnection connection=(HttpURLConnection)new URL(ENDPOINT).openConnection();
         connection.setRequestMethod("GET");
         connection.setConnectTimeout(8500);
-        connection.setReadTimeout(12000);
+        connection.setReadTimeout(30000);
         connection.setUseCaches(false);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept","application/json");
@@ -101,8 +122,18 @@ public final class NetworkFarmerLiveClient {
         connection.setRequestProperty("X-Install-Id",installId);
         try {
             int code=connection.getResponseCode();
-            if(code!=200) throw new IOException(code==401 || code==403
-                ? "Farmer account authorization rejected" : "Farmer data unavailable");
+            if(code==401) throw new SessionExpired();
+            if(code==403) throw new AccessDenied();
+            if(code!=200) {
+                StringBuilder errorBody=new StringBuilder();
+                if(connection.getErrorStream()!=null) {
+                    try(BufferedReader reader=new BufferedReader(new InputStreamReader(
+                            connection.getErrorStream(),StandardCharsets.UTF_8))) {
+                        for(int c;errorBody.length()<4096 && (c=reader.read())!=-1;) errorBody.append((char)c);
+                    }
+                }
+                throw new Unavailable(errorCode(code,errorBody.toString()));
+            }
             StringBuilder body=new StringBuilder();
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(
                 connection.getInputStream(), StandardCharsets.UTF_8))) {

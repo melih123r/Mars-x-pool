@@ -22,12 +22,12 @@ public final class NetworkLiveBoardClient {
     public static final class Result {
         public final int total;
         public final int online;
-        public final int mobile;
-        public final int residential;
-        public final int datacenter;
+        public final Integer mobile;
+        public final Integer residential;
+        public final Integer datacenter;
         public final String sampledAt;
 
-        private Result(int total, int online, int mobile, int residential, int datacenter,
+        private Result(int total, int online, Integer mobile, Integer residential, Integer datacenter,
                        String sampledAt) {
             this.total=total;
             this.online=online;
@@ -62,9 +62,9 @@ public final class NetworkLiveBoardClient {
         JSONObject metrics=value.getJSONObject("metrics");
         int total=metric(metrics,"total");
         int online=metric(metrics,"online");
-        int mobile=metric(metrics,"mobile");
-        int residential=metric(metrics,"residential");
-        int datacenter=metric(metrics,"datacenter");
+        Integer mobile=metrics.isNull("mobile") ? null : metric(metrics,"mobile");
+        Integer residential=metrics.isNull("residential") ? null : metric(metrics,"residential");
+        Integer datacenter=metrics.isNull("datacenter") ? null : metric(metrics,"datacenter");
         if(online>total) throw new JSONException("Online exceeds total");
         String at=value.getString("sampled_at");
         if(at.length()<19 || at.length()>45 || !at.endsWith("Z")) {

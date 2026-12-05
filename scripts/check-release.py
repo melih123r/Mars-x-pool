@@ -55,7 +55,7 @@ if not re.search(r"targetSdk\s+36", gradle):
 # Network versioning does not change the backend API's legacy 0.9.0 contract.
 legacy_version = 'versionName "0.9.0-beta"' in gradle and 'versionCode 13' in gradle
 network_demo = 'versionName "0.9.4-network-demo"' in gradle and bool(re.search(r'versionCode\s+19\b', gradle))
-network_pilot = 'versionName "0.9.4-network-pilot"' in gradle and bool(re.search(r'versionCode\s+19\b', gradle))
+network_pilot = 'versionName "0.9.5-network-pilot"' in gradle and bool(re.search(r'versionCode\s+20\b', gradle))
 network_version = network_demo or network_pilot
 if not (legacy_version or network_version):
     raise SystemExit("Unsupported Android version: expected legacy beta 13 or Network v19")

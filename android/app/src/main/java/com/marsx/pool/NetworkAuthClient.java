@@ -15,6 +15,27 @@ import java.nio.charset.StandardCharsets;
 final class NetworkAuthClient {
     private NetworkAuthClient() {}
 
+    static final class HttpFailure extends IOException {
+        final int status;
+        HttpFailure(int status) { super("Authentication HTTP " + status); this.status = status; }
+    }
+
+    static String failureCode(String stage, Exception error) {
+        if (error instanceof HttpFailure) return stage + "-HTTP-" + ((HttpFailure) error).status;
+        if (error instanceof java.net.SocketTimeoutException) return stage + "-TIMEOUT";
+        if (error instanceof JSONException) return stage + "-RESPONSE";
+        return stage + "-NETWORK";
+    }
+
+    static String requestClientId() throws IOException, JSONException {
+        JSONObject config = post("/auth/google/config", null, null);
+        String clientId = config.getString("client_id");
+        if (!config.optBoolean("ok") || !clientId.matches("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")) {
+            throw new JSONException("Invalid OAuth configuration");
+        }
+        return clientId;
+    }
+
     static String requestNonce(String installId) throws IOException, JSONException {
         JSONObject body = new JSONObject().put("install_id", installId);
         JSONObject response = post("/auth/google/nonce", body, null);
@@ -47,21 +68,23 @@ final class NetworkAuthClient {
             throws IOException, JSONException {
         URL url = new URL(BuildConfig.MARSX_API_BASE_URL + path);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        byte[] encoded = body.toString().getBytes(StandardCharsets.UTF_8);
-        connection.setRequestMethod("POST");
-        connection.setDoOutput(true);
+        byte[] encoded = body == null ? null : body.toString().getBytes(StandardCharsets.UTF_8);
+        connection.setRequestMethod(body == null ? "GET" : "POST");
+        connection.setDoOutput(body != null);
         connection.setConnectTimeout(10000);
-        connection.setReadTimeout(15000);
+        connection.setReadTimeout(30000);
         connection.setUseCaches(false);
         connection.setInstanceFollowRedirects(false);
-        connection.setFixedLengthStreamingMode(encoded.length);
+        if (encoded != null) connection.setFixedLengthStreamingMode(encoded.length);
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         connection.setRequestProperty("Accept", "application/json");
         if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer);
         try {
-            try (OutputStream output = connection.getOutputStream()) { output.write(encoded); }
+            if (encoded != null) {
+                try (OutputStream output = connection.getOutputStream()) { output.write(encoded); }
+            }
             int status = connection.getResponseCode();
-            if (status != 200) throw new IOException("Authentication unavailable: " + status);
+            if (status != 200) throw new HttpFailure(status);
             StringBuilder value = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     connection.getInputStream(), StandardCharsets.UTF_8))) {

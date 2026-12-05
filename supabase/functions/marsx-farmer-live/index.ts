@@ -63,8 +63,12 @@ Deno.serve(async (request: Request) => {
       method: "GET",
       headers: { authorization: bearer, "x-install-id": installId },
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
-    });
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null);
+    if (!authenticated || (!authenticated.ok && authenticated.status !== 401 && authenticated.status !== 403)) {
+      return reply({ status: "unavailable", error: "authentication_service_unavailable" }, 503);
+    }
+    if (authenticated.status === 403) return reply({ status: "error", error: "forbidden" }, 403);
     if (!authenticated.ok) {
       return reply({ status: "error", error: "unauthorized" }, 401);
     }
@@ -103,6 +107,8 @@ Deno.serve(async (request: Request) => {
     }
 
     let online = 0;
+    let offline = 0;
+    const countries: Record<string, number> = {};
     let verified = 0;
     let listed = 0;
     let mobile = 0;
@@ -115,6 +121,10 @@ Deno.serve(async (request: Request) => {
     for (const device of parsed.devices) {
       if (!device || typeof device !== "object") throw new Error("bad_device");
       if (device.status === "online") online++;
+      if (device.status === "offline") offline++;
+      if (typeof device.country === "string" && /^[A-Z]{2}$/.test(device.country)) {
+        countries[device.country] = (countries[device.country] ?? 0) + 1;
+      }
       if (device.verified === true) verified++;
       if (device.listedForSale === true) listed++;
       if (device.ipType === "mobile") mobile++;
@@ -138,12 +148,14 @@ Deno.serve(async (request: Request) => {
       devices: {
         total: parsed.devices.length,
         online,
+        offline,
         verified,
         listed,
         mobile,
         residential,
         datacenter,
       },
+      countries,
       traffic_gb: trafficComplete ? Number(traffic.toFixed(6)) : null,
       provider_reported_earnings: earningsComplete
         ? Number(earnings.toFixed(6))

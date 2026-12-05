@@ -26,8 +26,8 @@ assert "onStop()" in source and "onDestroy()" in source
 for forbidden in ("MobileAds.initialize(", "sendTransaction(", "withdrawUsdc("):
     assert forbidden not in source, forbidden
 
-assert 'versionCode 19' in build
-assert 'versionName "0.9.4-network-pilot"' in build
+assert 'versionCode 20' in build
+assert 'versionName "0.9.5-network-pilot"' in build
 assert 'android-peer-sdk:' not in build and 'privatePilotImplementation files' in build
 # Public OAuth client ID must be built even without CI secret injection.
 # Without it new users cannot sign in after the legacy beta UI is removed.
@@ -106,4 +106,4 @@ for command in (
 ):
     subprocess.run(command, check=True)
 
-print("MARS-X v19 automatic live enrollment, consent, 30 languages and no-key APK: PASS")
+print("MARS-X v20 enrollment safeguards, consent and 30-language resources: PASS")
