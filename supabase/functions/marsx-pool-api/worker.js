@@ -1043,6 +1043,14 @@ export function createApp({ store: injectedStore, now = () => Date.now(), fetchI
     if (limited(generalLimits, request, 60_000, 300)) return json(429, { error: "rate_limit_exceeded" });
 
     try {
+      // OAuth client IDs are public identifiers, not secrets. Android fetches
+      // the exact audience used by this server so CI/APK builds never need a
+      // duplicated GitHub secret that can drift from production.
+      if (request.method === "GET" && pathname === "/auth/google/config") {
+        if (!googleAuthReady) return json(503, { error: "google_auth_not_configured" });
+        return json(200, { ok: true, client_id: googleAudience });
+      }
+
       if (request.method === "POST" && pathname === "/auth/google/nonce") {
         if (!googleAuthReady) return json(503, { error: "google_auth_not_configured" });
         if (limited(activationLimits, request, 600_000, 20)) return json(429, { error: "too_many_attempts" });
@@ -1370,6 +1378,10 @@ export function createApp({ store: injectedStore, now = () => Date.now(), fetchI
       return json(404, { error: "not_found" });
     } catch (error) {
       if (error?.status) return json(error.status, { error: error.message });
+      if (["CONNECT_TIMEOUT", "CONNECTION_CLOSED", "53300", "57P03", "57014"].includes(error?.code)) {
+        console.warn("database_unavailable", error.code);
+        return json(503, { error: "database_unavailable" });
+      }
       console.error("Worker request failed", error);
       return json(500, { error: "internal_error" });
     }

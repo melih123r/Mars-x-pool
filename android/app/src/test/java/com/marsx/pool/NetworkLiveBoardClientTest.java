@@ -18,10 +18,16 @@ public final class NetworkLiveBoardClientTest {
         NetworkLiveBoardClient.Result r=NetworkLiveBoardClient.parse(LIVE);
         assertEquals(100,r.total);
         assertEquals(10,r.online);
-        assertEquals(8,r.mobile);
-        assertEquals(30,r.residential);
-        assertEquals(62,r.datacenter);
+        assertEquals(8,r.mobile.intValue());
+        assertEquals(30,r.residential.intValue());
+        assertEquals(62,r.datacenter.intValue());
         assertEquals("2026-11-17T03:01:22.000Z",r.sampledAt);
+    }
+    @Test public void acceptsUnknownIpCategories() throws Exception {
+        NetworkLiveBoardClient.Result r=NetworkLiveBoardClient.parse(
+            LIVE.replace("\"mobile\":8", "\"mobile\":null"));
+        assertNull(r.mobile);
+        assertEquals(100,r.total);
     }
     @Test(expected=JSONException.class) public void rejectsAccountDataAsNetworkBoard() throws Exception {
         NetworkLiveBoardClient.parse(LIVE.replace("\"account_specific\":false","\"account_specific\":true"));

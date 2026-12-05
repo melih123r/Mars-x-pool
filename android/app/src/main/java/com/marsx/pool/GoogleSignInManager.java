@@ -11,6 +11,10 @@ import androidx.credentials.CustomCredential;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException;
+import androidx.credentials.exceptions.GetCredentialUnsupportedException;
+import androidx.credentials.exceptions.GetCredentialInterruptedException;
 import androidx.credentials.exceptions.NoCredentialException;
 
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
@@ -40,7 +44,11 @@ final class GoogleSignInManager {
     }
 
     void signIn(String nonce, boolean silent, Callback callback) {
-        if (!isConfigured()) {
+        signIn(nonce, silent, BuildConfig.GOOGLE_WEB_CLIENT_ID, callback);
+    }
+
+    void signIn(String nonce, boolean silent, String clientId, Callback callback) {
+        if (clientId == null || !clientId.matches("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")) {
             callback.onError("not_configured");
             return;
         }
@@ -48,12 +56,12 @@ final class GoogleSignInManager {
         if (silent) {
             googleOption = new GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(true)
-                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                    .setServerClientId(clientId)
                     .setAutoSelectEnabled(true)
                     .setNonce(nonce)
                     .build();
         } else {
-            googleOption = new GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+            googleOption = new GetSignInWithGoogleOption.Builder(clientId)
                     .setNonce(nonce)
                     .build();
         }
@@ -86,9 +94,14 @@ final class GoogleSignInManager {
                     @Override
                     public void onError(GetCredentialException error) {
                         if (error instanceof NoCredentialException) {
-                            callback.onError("silent_unavailable");
+                            callback.onError(silent ? "silent_unavailable" : "NO-CREDENTIAL");
                         } else {
-                            callback.onError(silent ? "silent_unavailable" : "cancelled");
+                            // Never expose provider exception messages, which may contain PII.
+                            String code = error instanceof GetCredentialCancellationException ? "CANCELLED"
+                                    : error instanceof GetCredentialProviderConfigurationException ? "PROVIDER-CONFIG"
+                                    : error instanceof GetCredentialUnsupportedException ? "UNSUPPORTED"
+                                    : error instanceof GetCredentialInterruptedException ? "INTERRUPTED" : "PROVIDER-ERROR";
+                            callback.onError(silent ? "silent_unavailable" : code);
                         }
                     }
                 }

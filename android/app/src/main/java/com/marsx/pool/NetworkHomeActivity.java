@@ -56,6 +56,8 @@ public final class NetworkHomeActivity extends Activity {
     private ProxiesPilotController proxyPilot;
     private ProxiesPilotController.Listener proxyPilotListener;
     private TextView liveBoardStatus;
+    private String globalSampleTime;
+    private final Runnable globalBoardRefresh=this::queryLiveGlobalBoard;
     private Button liveBoardButton;
     private int liveBoardGeneration;
     private TextView farmerLiveStatus;
@@ -505,6 +507,7 @@ public final class NetworkHomeActivity extends Activity {
 
     /** Manual, user-triggered LIVE vendor statistics via read-only Supabase. */
     private void queryLiveGlobalBoard() {
+        farmerLiveHandler.removeCallbacks(globalBoardRefresh);
         final int requestId=++liveBoardGeneration;
         liveBoardButton.setEnabled(false);
         liveBoardStatus.setText(getString(R.string.psx_live_loading));
@@ -519,17 +522,19 @@ public final class NetworkHomeActivity extends Activity {
             runOnUiThread(()->{
                 if(isFinishing() || isDestroyed() || requestId!=liveBoardGeneration) return;
                 if(result==null) {
-                    liveBoardStatus.setText(getString(R.string.psx_live_unavailable));
+                    liveBoardStatus.setText(getString(R.string.psx_live_unavailable) + (globalSampleTime==null ? "" : "\n"+getString(R.string.psx_live_updated)+": "+globalSampleTime));
                 } else {
+                    globalSampleTime=result.sampledAt;
                     liveBoardStatus.setText(
                         getString(R.string.psx_live_total)+": "+result.total+"\n"
                         +getString(R.string.psx_live_online)+": "+result.online+"\n"
-                        +getString(R.string.psx_live_mobile)+": "+result.mobile+"\n"
-                        +getString(R.string.psx_live_residential)+": "+result.residential+"\n"
-                        +getString(R.string.psx_live_datacenter)+": "+result.datacenter+"\n"
+                        +getString(R.string.psx_live_mobile)+": "+(result.mobile==null ? "—" : result.mobile)+"\n"
+                        +getString(R.string.psx_live_residential)+": "+(result.residential==null ? "—" : result.residential)+"\n"
+                        +getString(R.string.psx_live_datacenter)+": "+(result.datacenter==null ? "—" : result.datacenter)+"\n"
                         +getString(R.string.psx_live_updated)+": "+result.sampledAt);
                 }
                 liveBoardButton.setEnabled(true);
+                if(farmerLiveResumed) farmerLiveHandler.postDelayed(globalBoardRefresh,60000);
             });
         },"marsx-v19-public-live-board").start();
     }
@@ -541,12 +546,6 @@ public final class NetworkHomeActivity extends Activity {
     private void beginNetworkGoogleSignIn(boolean continuePilot){
         if(authLoading)return;
         pendingPilotStart=pendingPilotStart||continuePilot;
-        if(!googleSignIn.isConfigured()){
-            pendingPilotStart=false;
-            android.widget.Toast.makeText(this,getString(R.string.psx_auto_auth_failed) + " (AUTH-CONFIG)",
-                android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
         authLoading=true;
         if(farmerLiveButton!=null){
             farmerLiveButton.setEnabled(false);
@@ -555,29 +554,41 @@ public final class NetworkHomeActivity extends Activity {
         final String installId=accountPrefs.getString("worker_id","");
         new Thread(()->{
             String nonce=null;
-            try{nonce=NetworkAuthClient.requestNonce(installId);}
-            catch(Exception ignored){ /* Authentication failure stays user-visible and generic. */ }
+            String clientId=null;
+            String failure="AUTH-CONFIG";
+            try{
+                clientId=NetworkAuthClient.requestClientId();
+                failure="AUTH-NONCE";
+                nonce=NetworkAuthClient.requestNonce(installId);
+            }
+            catch(Exception error){ failure=NetworkAuthClient.failureCode(failure,error); }
             final String requestedNonce=nonce;
+            final String requestedClientId=clientId;
+            final String requestFailure=failure;
             runOnUiThread(()->{
-                if(requestedNonce==null){finishNetworkAuth("AUTH-NONCE");return;}
-                googleSignIn.signIn(requestedNonce,false,new GoogleSignInManager.Callback(){
+                if(isFinishing() || isDestroyed())return;
+                if(requestedNonce==null){finishNetworkAuth(requestFailure);return;}
+                googleSignIn.signIn(requestedNonce,false,requestedClientId,new GoogleSignInManager.Callback(){
                     @Override public void onToken(String idToken){
                         new Thread(()->{
                             String session=null;
+                            String exchangeFailure="AUTH-EXCHANGE";
                             try{session=NetworkAuthClient.exchange(installId,requestedNonce,idToken);}
-                            catch(Exception ignored){ /* Do not log Google tokens. */ }
+                            catch(Exception error){exchangeFailure=NetworkAuthClient.failureCode("AUTH-EXCHANGE",error);}
                             final String authenticatedSession=session;
+                            final String responseFailure=exchangeFailure;
                             runOnUiThread(()->{
+                                if(isFinishing() || isDestroyed())return;
                                 boolean stored=false;
                                 if(authenticatedSession!=null){
                                     try{secureStore.put("auth_session",authenticatedSession);stored=true;}
                                     catch(Exception ignored){ /* Keystore failure is a failed sign-in. */ }
                                 }
-                                finishNetworkAuth(stored ? null : (authenticatedSession == null ? "AUTH-EXCHANGE" : "AUTH-STORAGE"));
+                                finishNetworkAuth(stored ? null : (authenticatedSession == null ? responseFailure : "AUTH-STORAGE"));
                             });
                         },"marsx-v19-auth-exchange").start();
                     }
-                    @Override public void onError(String message){finishNetworkAuth("AUTH-GOOGLE");}
+                    @Override public void onError(String message){finishNetworkAuth("AUTH-GOOGLE-"+message);}
                 });
             });
         },"marsx-v19-auth-nonce").start();
@@ -628,16 +639,33 @@ public final class NetworkHomeActivity extends Activity {
         farmerLiveButton.setText(getString(R.string.psx_live_loading));
         new Thread(()->{
             NetworkFarmerLiveClient.Result fetched=null;
+            int authStatus=0;
+            String farmerFailure="FARMER-NETWORK";
             try { fetched=NetworkFarmerLiveClient.fetch(session,installId); }
+            catch(NetworkFarmerLiveClient.SessionExpired expired) {authStatus=401;}
+            catch(NetworkFarmerLiveClient.AccessDenied denied) {authStatus=403;}
+            catch(NetworkFarmerLiveClient.Unavailable unavailable) {farmerFailure=unavailable.code;}
             catch(Exception ignored) { /* Unknown stays unknown; no fake zero values. */ }
+            final int responseAuth=authStatus;
+            final String responseFailure=farmerFailure;
             final NetworkFarmerLiveClient.Result result=fetched;
             runOnUiThread(()->{
                 if(isFinishing() || isDestroyed() || requestId!=farmerLiveGeneration) return;
                 farmerLiveLoading=false;
                 farmerLiveButton.setEnabled(true);
                 farmerLiveButton.setText(getString(R.string.psx_farmer_refresh));
+                if(responseAuth==401 && session.equals(currentAuthSession())) {
+                    secureStore.remove("auth_session");
+                    farmerLiveStatus.setText(getString(R.string.psx_farmer_sign_in_required));
+                    farmerLiveButton.setText(getString(R.string.psx_farmer_sign_in));
+                    return;
+                }
+                if(responseAuth==403) {
+                    farmerLiveStatus.setText(getString(R.string.psx_farmer_scope)+" (HTTP 403)");
+                    return;
+                }
                 if(result==null) {
-                    farmerLiveStatus.setText(getString(R.string.psx_farmer_unavailable));
+                    farmerLiveStatus.setText(getString(R.string.psx_farmer_unavailable)+" ("+responseFailure+")");
                 } else {
                     farmerLiveStatus.setText(
                         getString(R.string.psx_live_total)+": "+result.total+"\n"
@@ -715,6 +743,8 @@ public final class NetworkHomeActivity extends Activity {
     }
     @Override protected void onPause(){
         farmerLiveResumed=false;
+        liveBoardGeneration++;
+        farmerLiveHandler.removeCallbacks(globalBoardRefresh);
         farmerLiveLoading=false;
         farmerLiveGeneration++;
         farmerLiveHandler.removeCallbacks(farmerLiveRefresh);
@@ -724,6 +754,7 @@ public final class NetworkHomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         farmerLiveResumed=true;
+        if(liveBoardButton!=null) queryLiveGlobalBoard();
         if(demoBanner!=null)demoBanner.resume();
         if(farmerLiveButton!=null) {
             farmerLiveButton.setText(currentAuthSession()==null

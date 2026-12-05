@@ -1,7 +1,7 @@
 import { createApp, D1Store } from "./worker.js";
 import { loadRuntimeConfig, PostgresD1Database } from "./postgres-d1.ts";
 
-const database = new PostgresD1Database(Deno.env.get("SUPABASE_DB_URL") ?? "");
+const database = new PostgresD1Database(Deno.env.get("MARSX_POOL_DATABASE_URL") || Deno.env.get("SUPABASE_DB_URL") || "");
 const store = new D1Store(database);
 store.kind = "postgres";
 const application = createApp({ store });
@@ -20,10 +20,19 @@ const SECRET_NAMES: Record<string, string> = {
 let cachedEnvironment: Record<string, string> | null = null;
 let environmentExpiresAt = 0;
 
+let environmentRequest: Promise<Record<string, string>> | undefined;
+
 async function runtimeEnvironment() {
   const now = Date.now();
   if (cachedEnvironment && now < environmentExpiresAt) return cachedEnvironment;
 
+  if (!environmentRequest) {
+    environmentRequest = readEnvironment().finally(() => { environmentRequest = undefined; });
+  }
+  return environmentRequest;
+}
+
+async function readEnvironment() {
   const secrets = await loadRuntimeConfig(database);
   const environment: Record<string, string> = {
     LICENSE_TOKEN_TTL_SECONDS: "2592000",
@@ -36,7 +45,7 @@ async function runtimeEnvironment() {
     if (secrets[vaultName]) environment[environmentName] = secrets[vaultName];
   }
   cachedEnvironment = environment;
-  environmentExpiresAt = now + 60_000;
+  environmentExpiresAt = Date.now() + 60_000;
   return environment;
 }
 

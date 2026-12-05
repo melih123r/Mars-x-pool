@@ -33,9 +33,31 @@ jobs:
         with:
           gradle-version: '8.13'
       - name: Compile and check the unprovisioned private variant
+        env:
+          MARSX_UPLOAD_KEYSTORE_BASE64: ${{ secrets.MARSX_UPLOAD_KEYSTORE_BASE64 }}
+          MARSX_UPLOAD_STORE_PASSWORD: ${{ secrets.MARSX_UPLOAD_STORE_PASSWORD }}
+          MARSX_UPLOAD_KEY_ALIAS: ${{ secrets.MARSX_UPLOAD_KEY_ALIAS }}
+          MARSX_UPLOAD_KEY_PASSWORD: ${{ secrets.MARSX_UPLOAD_KEY_PASSWORD }}
         run: |
+          if [ -n "$MARSX_UPLOAD_KEYSTORE_BASE64" ] && [ -n "$MARSX_UPLOAD_STORE_PASSWORD" ] && [ -n "$MARSX_UPLOAD_KEY_ALIAS" ] && [ -n "$MARSX_UPLOAD_KEY_PASSWORD" ]; then
+            export MARSX_UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/marsx-pilot.jks"
+            printf '%s' "$MARSX_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$MARSX_UPLOAD_KEYSTORE_PATH"
+            chmod 600 "$MARSX_UPLOAD_KEYSTORE_PATH"
+            echo 'Signing: existing persistent upload certificate' > pilot-signing.txt
+          else
+            echo 'Signing: ephemeral CI certificate; register the attached SHA-1 before Google login testing. Persistent signing is not configured.' > pilot-signing.txt
+          fi
           gradle -p android :app:assemblePrivatePilot :app:testPrivatePilotUnitTest :app:lintPrivatePilot --no-daemon
           python3 scripts/check-android-artifact-secrets.py android/app/build/outputs/apk/privatePilot/app-privatePilot.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/privatePilot/app-privatePilot.apk >> pilot-signing.txt
+      - name: Upload scanned private pilot APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: marsx-private-pilot-apk
+          path: |
+            android/app/build/outputs/apk/privatePilot/app-privatePilot.apk
+            pilot-signing.txt
+          if-no-files-found: error
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -43,13 +65,32 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Exercise the private variant without a Farmer credential
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MARSX_UPLOAD_STORE_PASSWORD: ${{ secrets.MARSX_UPLOAD_STORE_PASSWORD }}
+          MARSX_UPLOAD_KEY_ALIAS: ${{ secrets.MARSX_UPLOAD_KEY_ALIAS }}
+          MARSX_UPLOAD_KEY_PASSWORD: ${{ secrets.MARSX_UPLOAD_KEY_PASSWORD }}
         with:
           api-level: 33
           arch: x86_64
           target: google_apis
           disable-animations: true
           script: |
-            env MARSX_QA_VARIANT=privatePilot python3 scripts/network-demo-device-qa.py
+            if [ -f "$RUNNER_TEMP/marsx-pilot.jks" ]; then export MARSX_UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/marsx-pilot.jks"; fi
+            env MARSX_QA_VARIANT=privatePilot python3 scripts/network-demo-device-qa.py || { adb logcat -d -s AndroidRuntime:E; exit 1; }
             adb shell pm clear com.marsx.pool
             gradle -p android -PmarsxTestBuildType=privatePilot :app:connectedPrivatePilotAndroidTest --no-daemon
             python3 -c "import pathlib,xml.etree.ElementTree as E; assert any(t.get('name')=='delayedRegistrationAndRefreshCannotReviveStoppedService' for f in pathlib.Path('android/app/build/outputs/androidTest-results').rglob('*.xml') for t in E.parse(f).iter('testcase'))"
+
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/marsx-pilot.jks"
+
+      - name: Preserve emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-pilot-device-qa
+          path: |
+            device-qa/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
