@@ -38,6 +38,9 @@ def tap(label,scroll=False):
                 adb('shell','input','swipe','540',str(start),'540',str(end),'250')
             else:
                 time.sleep(.25)
+    (OUT/'missing-control.xml').write_bytes(ET.tostring(ui(),encoding='utf-8'))
+    shot('missing-control')
+    (OUT/'android-runtime.log').write_text(adb('logcat','-d','-s','AndroidRuntime:E'))
     raise AssertionError('Control not found after full-page scan: '+label)
 def strings(code):
     folder='values-'+code.replace('-','-r')

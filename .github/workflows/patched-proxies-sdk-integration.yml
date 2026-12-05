@@ -59,3 +59,13 @@ jobs:
             adb shell pm clear com.marsx.pool
             gradle -p android -PmarsxTestBuildType=privatePilot :app:connectedPrivatePilotAndroidTest --no-daemon
             python3 -c "import pathlib,xml.etree.ElementTree as E; assert any(t.get('name')=='delayedRegistrationAndRefreshCannotReviveStoppedService' for f in pathlib.Path('android/app/build/outputs/androidTest-results').rglob('*.xml') for t in E.parse(f).iter('testcase'))"
+
+      - name: Preserve emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-pilot-device-qa
+          path: |
+            device-qa/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
