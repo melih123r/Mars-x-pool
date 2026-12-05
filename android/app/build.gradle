@@ -90,6 +90,7 @@ android {
     buildTypes {
         privatePilot {
             initWith debug
+            if (hasUploadSigning) signingConfig signingConfigs.uploadRelease
             versionNameSuffix "-private"
             matchingFallbacks = ["debug"]
             buildConfigField "boolean", "PRIVATE_PHONE", "true"
