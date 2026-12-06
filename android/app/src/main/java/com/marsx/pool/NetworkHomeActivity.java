@@ -384,7 +384,7 @@ public final class NetworkHomeActivity extends Activity {
         if (!BuildConfig.PRIVATE_PHONE || !prefs.getBoolean("consented",false)
                 || !prefs.getBoolean("psx_read_notice_v1",false)) return;
         try {
-            proxyPilot.start();
+            proxyPilot.start(currentAuthSession(), installId);
             beginPilotStatusChecks(proxyPilot.deviceId());
         } catch (Exception unavailable) {
             proxyPilot.stop();

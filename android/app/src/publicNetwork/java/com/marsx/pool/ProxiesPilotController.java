@@ -11,5 +11,5 @@ final class ProxiesPilotController {
     boolean active() { return false; }
     Status status() { return Status.STOPPED; }
     void stop() {}
-    void start() { throw new IllegalStateException("Sharing is disabled in this build"); }
+    void start(String session, String installId) { throw new IllegalStateException("Sharing is disabled in this build"); }
 }

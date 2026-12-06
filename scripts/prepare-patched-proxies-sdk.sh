@@ -27,6 +27,8 @@ fi
   git apply security.patch
   git apply --check "$ROOT/scripts/private-phone-network.patch"
   git apply "$ROOT/scripts/private-phone-network.patch"
+  git apply --check "$ROOT/scripts/usb-free-pilot-sdk.patch"
+  git apply "$ROOT/scripts/usb-free-pilot-sdk.patch"
   git diff --check
   chmod +x gradlew
   ./gradlew :sdk:assembleDebug --no-daemon
