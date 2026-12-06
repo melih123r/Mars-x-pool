@@ -58,6 +58,8 @@ final class ProxiesPilotController {
         sdk.setMarsxPilotAuth(session, installId);
         running = true;
         sdk.start();
+        // Keep this private pilot bounded until sustained refresh is verified.
+        main.postDelayed(this::stop, 45L * 60L * 1000L);
     }
     void stop() {
         running = false;
