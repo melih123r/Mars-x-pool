@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/**'
       - 'scripts/private-phone-network.patch'
+      - 'scripts/usb-free-pilot-sdk.patch'
       - 'scripts/prepare-patched-proxies-sdk.sh'
       - '.github/workflows/patched-proxies-sdk-integration.yml'
   workflow_dispatch:

@@ -1,0 +1,45 @@
+--- a/sdk/src/main/java/sx/proxies/peer/ProxiesPeerSDK.kt
++++ b/sdk/src/main/java/sx/proxies/peer/ProxiesPeerSDK.kt
+@@ -156,7 +156,30 @@
+     private val startEpoch = AtomicLong(0)
+     private val serviceTransitionLock = Any()
+     @Volatile private var sharingRequested = false
++    @Volatile private var marsxPilotAuth: Pair<String, String>? = null
++
++    // Private MARS-X pilot only. Never send MARS-X credentials to provider hosts.
++    fun setMarsxPilotAuth(session: String?, installId: String?) {
++        marsxPilotAuth = if (session != null && installId != null) Pair(session, installId) else null
++    }
++
+     private val client = OkHttpClient.Builder()
++        .followRedirects(false)
++        .followSslRedirects(false)
++        .addInterceptor { chain ->
++            val request = chain.request()
++            val pilotBase = "https://gcqcxiqhuzfudlfosqlp.supabase.co/functions/v1/marsx-pilot-gateway"
++            if (config.apiUrl == pilotBase) {
++                if (!request.url.toString().startsWith(pilotBase + "/peer/")) {
++                    throw java.io.IOException("Unexpected pilot destination")
++                }
++                val auth = marsxPilotAuth ?: throw java.io.IOException("Pilot login required")
++                chain.proceed(request.newBuilder()
++                    .header("Authorization", "Bearer " + auth.first)
++                    .header("X-Install-Id", auth.second)
++                    .header("X-Marsx-Consent", "explicit-start-v1").build())
++            } else chain.proceed(request)
++        }
+         .connectTimeout(30, TimeUnit.SECONDS)
+         .readTimeout(30, TimeUnit.SECONDS)
+         .build()
+@@ -600,7 +623,10 @@
+                 val responseBody = resp.body?.string()
+                 val responseJson = gson.fromJson(responseBody, JsonObject::class.java)
+                 deviceToken = responseJson?.get("token")?.asString
+-                prefs.edit().putString("device_token", deviceToken).apply()
++                val nextRefresh = responseJson?.get("refreshToken")?.asString
++                if (!nextRefresh.isNullOrEmpty()) refreshTokenValue = nextRefresh
++                prefs.edit().putString("device_token", deviceToken)
++                    .putString("refresh_token", refreshTokenValue).apply()
+                 Log.d(TAG, "Token refreshed")
+             } else if (resp.code == 401 || resp.code == 404) {
+                 // Refresh token rejected or device gone: re-register
