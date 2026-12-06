@@ -25,7 +25,10 @@ if not run("get-devpath").startswith(b"usb:"):
     parser.error("Select the owner's USB-connected phone")
 package = "com.marsx.pool"
 installed = run("shell", "dumpsys", "package", package)
-if b"0.9.4-network-pilot-private" not in installed:
+version = re.search(rb"(?m)^\s*versionName=(\S+)\s*$", installed)
+if not version or version.group(1) not in {
+    b"0.9.4-network-pilot-private", b"0.9.5-network-pilot-private"
+}:
     parser.error("Install the private pilot variant first")
 run("shell", "am", "force-stop", package)
 def write(name, data):
